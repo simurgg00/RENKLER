@@ -47,10 +47,34 @@ canvas{position:fixed;top:0;left:0;width:100%}
 #test{position:fixed;bottom:calc(var(--ih,170px) + 140px);left:4px;right:4px;display:none;gap:4px;flex-wrap:wrap;z-index:9}
 #test button{flex:1;pointer-events:auto;padding:8px;font-size:12px;border:0;border-radius:8px}
 #tg{position:fixed;bottom:2px;right:2px;width:26px;height:26px;opacity:.12;z-index:10;border:0;background:#fff}
+
+/* ===== GÖRÜNÜM İYİLEŞTİRMESİ ===== */
+#vig{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,#0007 100%),linear-gradient(#0006,transparent 22%)}
+#vig:after{content:"";position:absolute;top:0;bottom:var(--ih,170px);left:calc(50% - 2px);width:4px;background:linear-gradient(#fff0,#fffc,#fff0);filter:blur(1px)}
+#timer{display:inline-block;background:#000a;border:2px solid #fff4;border-radius:999px;padding:2px 20px;font-size:30px;letter-spacing:2px;box-shadow:0 0 18px #0008;font-variant-numeric:tabular-nums}
+#timer.hot{color:#ff4d5e;border-color:#ff4d5e;animation:hot .8s infinite}
+@keyframes hot{50%{transform:scale(1.12);box-shadow:0 0 28px #ff2a42}}
+#round{margin-top:2px;font-weight:800;letter-spacing:3px;opacity:.85}
+.sc{text-shadow:0 4px 0 #0004,0 0 28px #fff6,0 6px 22px #000a;transition:transform .15s}
+.sc.pop{animation:pop .35s}
+@keyframes pop{40%{transform:scale(1.18)}}
+.lbl{background:#0007;border-radius:999px;padding:3px 14px;border:1.5px solid #fff3;backdrop-filter:blur(4px);top:10px}
+.fans{background:#0007;border:1.5px solid #fff3;backdrop-filter:blur(6px);box-shadow:0 4px 16px #0006}
+.fans h3{letter-spacing:1.5px;font-weight:900}
+.fan:first-of-type{color:#ffe45c;font-weight:900}
+#info{background:linear-gradient(#0b0b14,#000)}
+#ic{background:linear-gradient(90deg,#8a0014,#111 35%,#111 65%,#0b6b34);border:2px solid #ffffff90;box-shadow:0 0 18px #ffffff30}
+.ig{border:2px solid #ffffff90;box-shadow:inset 0 0 22px #0006}
+#ik{background:linear-gradient(#b3001c,#6a000f)}#im{background:linear-gradient(#12904a,#084a22)}
+#win{backdrop-filter:blur(3px)}
+#win .t{font-size:clamp(44px,14vw,110px);letter-spacing:2px;animation:wpop .7s both}
+@keyframes wpop{0%{transform:scale(.2);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+.cf{position:fixed;top:-20px;width:10px;height:16px;z-index:9;pointer-events:none;animation:cf linear forwards}
+@keyframes cf{to{transform:translateY(110vh) rotate(720deg)}}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c"></canvas><div id="vig"></div>
 <div class="ui" id="top"><div id="timer">5:00</div><div id="round">TUR 1</div></div>
 <div class="ui sc" id="sk">0</div><div class="ui sc" id="sm">0</div>
 <div class="ui lbl" id="lk">AMEDSPOR</div><div class="ui lbl" id="lm">BURSASPOR</div>
@@ -91,9 +115,9 @@ const TEAM_K = 'AMEDSPOR', TEAM_M = 'BURSASPOR';   // takım isimleri (ekranda g
 const WORDS_K = ['amed','amedspor','amd','kirmizi'];
 const WORDS_M = ['bursa','bursaspor','timsah','yesil'];
 // Müzik: öndeki takımın müziği çalar. Çok sık değişmesin diye önde kalma süresi şartı var.
-const MUSIC_LEAD_MARGIN = 5;       // en az kaç kare farkla öndeyse "önde" sayılır
-const MUSIC_HOLD_SECONDS = 5;      // yeni önde olan takım bu kadar süre önde kalırsa müzik ona geçer
-const MUSIC_MIN_PLAY_SECONDS = 15; // bir müzik en az bu kadar çalar, sonra değişebilir
+const MUSIC_LEAD_MARGIN = 10;      // en az kaç kare farkla öndeyse "önde" sayılır
+const MUSIC_HOLD_SECONDS = 10;     // yeni önde olan takım bu kadar süre önde kalırsa müzik ona geçer
+const MUSIC_MIN_PLAY_SECONDS = 30; // bir müzik en az bu kadar çalar, sonra değişebilir
 const MUSIC_VOLUME = 0.7;
 const COMMENT_SQUARES = 1;       // her yorum kaç kare ele geçirir
 // Hediye -> taraf ('k' Amedspor, 'm' Bursaspor) ve kaç kare. İsimleri kendi hediyelerinle değiştir.
@@ -236,8 +260,12 @@ function onGift(user,giftName,count=1,coins=1,id){
 }
 
 function counts(){let k=0;for(let i=0;i<N;i++)if(owner[i]==='k')k++;return{k,m:N-k}}
+function popEl(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}
 function updateUI(){
-  const s=counts(); $('sk').textContent=s.k; $('sm').textContent=s.m;
+  const s=counts();
+  if($('sk').textContent!=String(s.k)) popEl($('sk'));
+  if($('sm').textContent!=String(s.m)) popEl($('sm'));
+  $('sk').textContent=s.k; $('sm').textContent=s.m;
   list('lfk',fans.k); list('lfm',fans.m);
 }
 function list(id,o){
@@ -262,7 +290,7 @@ function draw(){
   requestAnimationFrame(draw);
 }
 
-function showTime(){const m=Math.floor(left/60),s=left%60;$('timer').textContent=m+':'+String(s).padStart(2,'0')}
+function showTime(){const m=Math.floor(left/60),s=left%60;$('timer').textContent=m+':'+String(s).padStart(2,'0');$('timer').classList.toggle('hot',left<=30&&!over)}
 function tick(){if(over)return;left--;if(left<=0){endRound();return}showTime()}
 
 function endRound(){
@@ -273,6 +301,12 @@ function endRound(){
   $('wt').textContent=w==='k'?TEAM_K+' KAZANDI!':w==='m'?TEAM_M+' KAZANDI!':'BERABERE!';
   const top=w?Object.entries(fans[w]).sort((a,b)=>b[1]-a[1])[0]:null;
   $('ws').textContent=`${s.k} - ${s.m} kare`+(top?`  |  Yıldız: ${top[0]} (${top[1]})`:'');
+  if(w) switchTo(w);   // kazanan takımın müziği çalar
+  if(w){ const cols=w==='k'?['#ff2a42','#fff','#ffe45c']:['#1fae5a','#fff','#ffe45c'];
+    for(let i=0;i<90;i++){ const d=document.createElement('i'); d.className='cf';
+      d.style.left=Math.random()*100+'vw'; d.style.background=cols[i%3];
+      d.style.animationDuration=(2.5+Math.random()*3)+'s'; d.style.animationDelay=(Math.random()*1.2)+'s';
+      document.body.appendChild(d); setTimeout(()=>d.remove(),8000); } }
   setTimeout(nextRound,8000);
 }
 function nextRound(){
@@ -313,6 +347,7 @@ async function switchTo(key){
 }
 addEventListener('pointerdown',()=>{ if(musicOn&&curTrack&&tracks[curTrack]&&aud.paused) aud.play().then(()=>fadeTo(MUSIC_VOLUME,300)).catch(()=>{}) });
 setInterval(()=>{
+  return; // tur içinde öndeki takıma göre müzik değişmez; müzik sadece tur sonunda kazanana çalar
   if(over) return;
   const s=counts(), d=s.k-s.m;
   const lead=d>=MUSIC_LEAD_MARGIN?'k':d<=-MUSIC_LEAD_MARGIN?'m':null;
