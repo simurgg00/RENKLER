@@ -39,6 +39,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
 #mpanel{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,420px);background:#111;color:#fff;border:2px solid #fff;border-radius:14px;padding:12px;display:none;font:700 14px system-ui}
 #mpanel label{display:block;margin:10px 0 2px}
 #mpanel input{width:100%;font-size:13px}
+#mpanel .del{display:inline-block;width:auto;margin:0 0 0 8px;padding:3px 12px;background:#ff4d5e;color:#fff;font-size:12px}
 #mpanel .st{display:block;font-size:12px;opacity:.7;margin-top:2px}
 #mpanel button{margin-top:12px;width:100%;padding:10px;border:0;border-radius:8px;font-weight:800}
 #win{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-weight:900;text-align:center;z-index:8}
@@ -50,7 +51,6 @@ canvas{position:fixed;top:0;left:0;width:100%}
 
 /* ===== GÖRÜNÜM İYİLEŞTİRMESİ ===== */
 #vig{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,#0007 100%),linear-gradient(#0006,transparent 22%)}
-#vig:after{content:"";position:absolute;top:0;bottom:var(--ih,170px);left:calc(50% - 2px);width:4px;background:linear-gradient(#fff0,#fffc,#fff0);filter:blur(1px)}
 #timer{display:inline-block;background:#000a;border:2px solid #fff4;border-radius:999px;padding:2px 20px;font-size:30px;letter-spacing:2px;box-shadow:0 0 18px #0008;font-variant-numeric:tabular-nums}
 #timer.hot{color:#ff4d5e;border-color:#ff4d5e;animation:hot .8s infinite}
 @keyframes hot{50%{transform:scale(1.12);box-shadow:0 0 28px #ff2a42}}
@@ -87,9 +87,9 @@ canvas{position:fixed;top:0;left:0;width:100%}
 </div>
 <img class="logo" id="logoK" alt=""><img class="logo" id="logoM" alt="">
 <div id="mpanel"><b>🎵 Müzikler</b>
-  <label><span id="mlk">AMEDSPOR</span><input type="file" accept="audio/*" id="mfile_k"></label><span class="st" id="msk">yok</span>
-  <label><span id="mlm">BURSASPOR</span><input type="file" accept="audio/*" id="mfile_m"></label><span class="st" id="msm">yok</span>
-  <label>BEKLEME (tur başı, isteğe bağlı)<input type="file" accept="audio/*" id="mfile_w"></label><span class="st" id="msw">yok</span>
+  <label><span id="mlk">AMEDSPOR</span><input type="file" accept="audio/*" id="mfile_k"></label><span class="st" id="msk">yok</span> <button class="del" onclick="delTrack('k')">Sil</button>
+  <label><span id="mlm">BURSASPOR</span><input type="file" accept="audio/*" id="mfile_m"></label><span class="st" id="msm">yok</span> <button class="del" onclick="delTrack('m')">Sil</button>
+  <label>BEKLEME (tur başı, isteğe bağlı)<input type="file" accept="audio/*" id="mfile_w"></label><span class="st" id="msw">yok</span> <button class="del" onclick="delTrack('w')">Sil</button>
   <button onclick="toggleMusic()">Kapat</button>
 </div>
 <div id="win"><div class="t" id="wt"></div><div class="s" id="ws"></div></div>
@@ -176,6 +176,21 @@ addEventListener('resize',()=>{
   }
 });
 
+/* kare alınca kısa ses (dosya gerekmez, tarayıcıda üretilir) */
+const SFX_VOLUME=0.25;
+let actx=null, lastSfx=0;
+function sfxUnlock(){ try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(_){} }
+addEventListener('pointerdown',sfxUnlock); addEventListener('keydown',sfxUnlock);
+function sfx(side){
+  if(!musicOn||!actx||actx.state!=='running') return;   // ses kapalıysa efekt de çalmaz
+  const t=actx.currentTime, now=performance.now();
+  if(now-lastSfx<45) return; lastSfx=now;      // çok kare aynı anda gelirse hızlı seri gibi çalar
+  const o=actx.createOscillator(), g=actx.createGain();
+  const f=(side==='k'?320:480)*(1+Math.random()*.25);
+  o.type='triangle'; o.frequency.setValueAtTime(f*1.8,t); o.frequency.exponentialRampToValueAtTime(f,t+.07);
+  g.gain.setValueAtTime(SFX_VOLUME,t); g.gain.exponentialRampToValueAtTime(.001,t+.14);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+.15);
+}
 function neighbors(i){
   const r=(i/COLS)|0,c=i%COLS,a=[];
   if(r>0)a.push(i-COLS); if(r<ROWS-1)a.push(i+COLS);
@@ -192,7 +207,7 @@ function capture(side,user){
   const i=cand[Math.random()*cand.length|0];
   owner[i]=side; flash[i]=1;
   fans[side][user]=(fans[side][user]||0)+1;
-  boom(i,side);
+  boom(i,side); sfx(side);
   return true;
 }
 
@@ -366,6 +381,13 @@ function setTrack(k,blob,name){
   $('ms'+k).textContent=name||'yüklendi';
   if(curTrack===k) switchTo(k);
 }
+async function idbDel(k){try{const db=await idb();db.transaction('music','readwrite').objectStore('music').delete(k)}catch(_){}}
+function delTrack(k){
+  if(tracks[k]){ URL.revokeObjectURL(tracks[k]); delete tracks[k]; }
+  idbDel(k); $('ms'+k).textContent='yok';
+  const inp=$('mfile_'+k); if(inp) inp.value='';
+  if(curTrack===k){ fadeTo(0,300).then(()=>{ aud.pause(); aud.removeAttribute('src') }) }
+}
 async function musicInit(){
   $('mlk').textContent=TEAM_K; $('mlm').textContent=TEAM_M;
   for(const k of ['k','m','w']){
@@ -442,6 +464,13 @@ function buildInfo(){
   mb.onclick=()=>toggleMute(mb);
   mb.style.display='none';
   wrap.appendChild(mb);
+  // ses aç/kapa: sol alttaki silik düğme (ya da klavyede M) müzik + efekt seslerini komple kapatır, yazı göstermez
+  const sb=document.createElement('button');
+  sb.type='button'; sb.textContent=musicOn?'🔊':'🔇';
+  sb.style.cssText='position:fixed;bottom:2px;left:2px;width:30px;height:30px;opacity:.15;z-index:10;border:0;border-radius:8px;background:#fff;font-size:16px';
+  const flip=()=>{ toggleMute(null); sb.textContent=musicOn?'🔊':'🔇' };
+  sb.onclick=flip; document.body.appendChild(sb);
+  addEventListener('keydown',e=>{ if((e.key==='m'||e.key==='M')&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) flip() });
   if(location.protocol!=='http:'&&location.protocol!=='https:') return;
   // bağlantı göstergesi: yeşil = TikTok yayınına bağlı, sarı = bağlanıyor, kırmızı = bağlı değil
   const tag=document.createElement('div');
