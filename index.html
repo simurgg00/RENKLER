@@ -364,7 +364,19 @@ function showLogos(){
 
 /* alt bilgi paneli: AYARLAR'daki GIFTS listesinden otomatik oluşur */
 function buildInfo(){
-  $('ic').innerHTML=`💬 Yoruma <b style="color:#ff8a96">${TEAM_K}</b> veya <b style="color:#7dffa8">${TEAM_M}</b> yaz = ${COMMENT_SQUARES} kare ele geçir`;
+  const icMsgs=[
+    `💬 Yoruma <b style="color:#ff8a96">${TEAM_K}</b> veya <b style="color:#7dffa8">${TEAM_M}</b> yaz = ${COMMENT_SQUARES} kare ele geçir`,
+    `➕ <b style="color:#ffd54a">TAKİP ET</b> + yoruma takımını yaz!`,
+    `🎁 Hediye at, takımına <b style="color:#ffd54a">toplu kare</b> kazandır!`,
+    `🔥 Takımını <b style="color:#ffd54a">sen</b> kazandır, yorum yaz!`
+  ];
+  let icI=0; const icEl=$('ic');
+  icEl.innerHTML=icMsgs[0]; icEl.style.transition='opacity .35s';
+  clearInterval(window._icT);
+  window._icT=setInterval(()=>{
+    icEl.style.opacity=0;
+    setTimeout(()=>{ icI=(icI+1)%icMsgs.length; icEl.innerHTML=icMsgs[icI]; icEl.style.opacity=1 },350);
+  },4000);
   $('lk').textContent=TEAM_K; $('lm').textContent=TEAM_M;
   document.querySelector('#fk h3').textContent=TEAM_K+' TARAFTARLARI'; document.querySelector('#fm h3').textContent=TEAM_M+' TARAFTARLARI';
   const up=s=>s.charAt(0).toLocaleUpperCase('tr')+s.slice(1);
@@ -393,11 +405,12 @@ function buildInfo(){
   mb.type='button'; mb.textContent=muteLabel();
   mb.style.cssText='background:#fff;color:#111;border:0;border-radius:999px;padding:4px 10px;font:800 12px system-ui';
   mb.onclick=()=>toggleMute(mb);
+  mb.style.display='none';
   wrap.appendChild(mb);
   if(location.protocol!=='http:'&&location.protocol!=='https:') return;
   // bağlantı göstergesi: yeşil = TikTok yayınına bağlı, sarı = bağlanıyor, kırmızı = bağlı değil
   const tag=document.createElement('div');
-  tag.style.cssText='background:#000b;color:#fff;font:800 12px system-ui;padding:4px 10px;border-radius:999px;pointer-events:none;display:flex;align-items:center';
+  tag.style.cssText='background:#000b;color:#fff;font:800 12px system-ui;padding:4px 10px;border-radius:999px;pointer-events:none;display:none;align-items:center';
   function conn(color,text){
     const dot=document.createElement('i');
     dot.style.cssText='display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:'+color+';box-shadow:0 0 7px '+color;
