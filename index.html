@@ -90,6 +90,8 @@ canvas{position:fixed;top:0;left:0;width:100%}
   <label><span id="mlk">AMEDSPOR</span><input type="file" accept="audio/*" id="mfile_k"></label><span class="st" id="msk">yok</span> <button class="del" onclick="delTrack('k')">Sil</button>
   <label><span id="mlm">BURSASPOR</span><input type="file" accept="audio/*" id="mfile_m"></label><span class="st" id="msm">yok</span> <button class="del" onclick="delTrack('m')">Sil</button>
   <label>BEKLEME (tur başı, isteğe bağlı)<input type="file" accept="audio/*" id="mfile_w"></label><span class="st" id="msw">yok</span> <button class="del" onclick="delTrack('w')">Sil</button>
+  <label>KARE SESİ <select id="sfxsel" style="width:100%;font-size:14px;padding:6px"></select></label>
+  <button onclick="sfxUnlock();playSfx(sfxType,'k')" style="background:#f5c542;color:#111">Sesi dene</button>
   <button onclick="toggleMusic()">Kapat</button>
 </div>
 <div id="win"><div class="t" id="wt"></div><div class="s" id="ws"></div></div>
@@ -181,15 +183,31 @@ const SFX_VOLUME=0.25;
 let actx=null, lastSfx=0;
 function sfxUnlock(){ try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(_){} }
 addEventListener('pointerdown',sfxUnlock); addEventListener('keydown',sfxUnlock);
+let sfxOn=true, sfxType='pop';
+try{ sfxOn=localStorage.getItem('mk_sfx')!=='off'; sfxType=localStorage.getItem('mk_sfxtype')||'pop' }catch(_){}
+const SFX_LIST={pop:'Pop',coin:'Madeni para',bell:'Zil',bubble:'Baloncuk',drum:'Davul',laser:'Lazer',click:'Tık'};
+function tone(type,f1,f2,dur,vol,delay){
+  const t=actx.currentTime+(delay||0), o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(f1,t); if(f2!==f1) o.frequency.exponentialRampToValueAtTime(f2,t+dur*.8);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+dur+.02);
+}
+function playSfx(type,side){
+  const v=SFX_VOLUME, r=1+Math.random()*.2, k=side==='k';
+  switch(type){
+    case 'coin':   tone('square',k?880:988,k?880:988,.07,v*.6); tone('square',k?1320:1480,k?1320:1480,.18,v*.6,.07); break;
+    case 'bell':   { const f=(k?660:880)*r; tone('sine',f,f,.45,v); tone('sine',f*2.76,f*2.76,.25,v*.4); } break;
+    case 'bubble': { const f=(k?300:420)*r; tone('sine',f,f*2.4,.12,v*1.2); } break;
+    case 'drum':   tone('sine',k?170:230,k?55:70,.2,v*2); break;
+    case 'laser':  tone('sawtooth',(k?1400:1900)*r,200,.14,v*.7); break;
+    case 'click':  tone('square',(k?1800:2400)*r,(k?1800:2400)*r,.025,v*.8); break;
+    default:       { const f=(k?320:480)*r; tone('triangle',f*1.8,f,.14,v); }
+  }
+}
 function sfx(side){
-  if(!musicOn||!actx||actx.state!=='running') return;   // ses kapalıysa efekt de çalmaz
-  const t=actx.currentTime, now=performance.now();
-  if(now-lastSfx<45) return; lastSfx=now;      // çok kare aynı anda gelirse hızlı seri gibi çalar
-  const o=actx.createOscillator(), g=actx.createGain();
-  const f=(side==='k'?320:480)*(1+Math.random()*.25);
-  o.type='triangle'; o.frequency.setValueAtTime(f*1.8,t); o.frequency.exponentialRampToValueAtTime(f,t+.07);
-  g.gain.setValueAtTime(SFX_VOLUME,t); g.gain.exponentialRampToValueAtTime(.001,t+.14);
-  o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t+.15);
+  if(!sfxOn||!actx||actx.state!=='running') return;
+  const now=performance.now(); if(now-lastSfx<45) return; lastSfx=now;   // çok kare aynı anda gelirse hızlı seri
+  playSfx(sfxType,side);
 }
 function neighbors(i){
   const r=(i/COLS)|0,c=i%COLS,a=[];
@@ -388,7 +406,13 @@ function delTrack(k){
   const inp=$('mfile_'+k); if(inp) inp.value='';
   if(curTrack===k){ fadeTo(0,300).then(()=>{ aud.pause(); aud.removeAttribute('src') }) }
 }
+function sfxInit(){
+  const sel=$('sfxsel'); sel.innerHTML=Object.entries(SFX_LIST).map(([k,n])=>`<option value="${k}">${n}</option>`).join('');
+  sel.value=sfxType;
+  sel.onchange=()=>{ sfxType=sel.value; try{ localStorage.setItem('mk_sfxtype',sfxType) }catch(_){} sfxUnlock(); playSfx(sfxType,'k') };
+}
 async function musicInit(){
+  sfxInit();
   $('mlk').textContent=TEAM_K; $('mlm').textContent=TEAM_M;
   for(const k of ['k','m','w']){
     $('mfile_'+k).onchange=e=>{const f=e.target.files[0];if(!f)return;idbPut(k,{blob:f,name:f.name});setTrack(k,f,f.name)};
@@ -407,6 +431,7 @@ function toggleMute(btn){
     aud.play().then(()=>fadeTo(MUSIC_VOLUME,400)).catch(()=>{});
   }
 }
+function toggleSfx(){ sfxOn=!sfxOn; try{ localStorage.setItem('mk_sfx',sfxOn?'on':'off') }catch(_){} }
 function toggleMusic(){const m=$('mpanel');m.style.display=m.style.display==='block'?'none':'block'}
 
 /* tur başlayınca ilk 3 saniye takım logoları kendi tarafında çıkar (k = Amedspor solda, m = Bursaspor sağda) */
@@ -464,13 +489,19 @@ function buildInfo(){
   mb.onclick=()=>toggleMute(mb);
   mb.style.display='none';
   wrap.appendChild(mb);
-  // ses aç/kapa: sol alttaki silik düğme (ya da klavyede M) müzik + efekt seslerini komple kapatır, yazı göstermez
-  const sb=document.createElement('button');
-  sb.type='button'; sb.textContent=musicOn?'🔊':'🔇';
-  sb.style.cssText='position:fixed;bottom:2px;left:2px;width:30px;height:30px;opacity:.15;z-index:10;border:0;border-radius:8px;background:#fff;font-size:16px';
-  const flip=()=>{ toggleMute(null); sb.textContent=musicOn?'🔊':'🔇' };
-  sb.onclick=flip; document.body.appendChild(sb);
-  addEventListener('keydown',e=>{ if((e.key==='m'||e.key==='M')&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||'')) flip() });
+  // iki bağımsız silik düğme (sol alt): 🎵 müzik aç/kapa (klavye M), 🔊 kare sesi aç/kapa (klavye S). Yazı göstermezler.
+  function mkBtn(left,txt,fn){
+    const b=document.createElement('button'); b.type='button'; b.textContent=txt;
+    b.style.cssText='position:fixed;bottom:2px;left:'+left+'px;width:30px;height:30px;opacity:.15;z-index:10;border:0;border-radius:8px;background:#fff;font-size:16px';
+    b.onclick=fn; document.body.appendChild(b); return b;
+  }
+  const mBtn=mkBtn(2,musicOn?'🎵':'🔇',()=>{ toggleMute(null); mBtn.textContent=musicOn?'🎵':'🔇' });
+  const sBtn=mkBtn(36,sfxOn?'🔊':'🔈',()=>{ toggleSfx(); sBtn.textContent=sfxOn?'🔊':'🔈' });
+  addEventListener('keydown',e=>{
+    if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||'')) return;
+    if(e.key==='m'||e.key==='M') mBtn.onclick();
+    if(e.key==='s'||e.key==='S') sBtn.onclick();
+  });
   if(location.protocol!=='http:'&&location.protocol!=='https:') return;
   // bağlantı göstergesi: yeşil = TikTok yayınına bağlı, sarı = bağlanıyor, kırmızı = bağlı değil
   const tag=document.createElement('div');
