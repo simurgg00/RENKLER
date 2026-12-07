@@ -72,6 +72,13 @@ canvas{position:fixed;top:0;left:0;width:100%}
 @keyframes wpop{0%{transform:scale(.2);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
 .cf{position:fixed;top:-20px;width:10px;height:16px;z-index:9;pointer-events:none;animation:cf linear forwards}
 @keyframes cf{to{transform:translateY(110vh) rotate(720deg)}}
+/* ===== ALT BÖLÜM KÜÇÜLTME (oyun alanı büyür) ===== */
+#info{padding:3px;gap:3px}
+#ic{font-size:clamp(12px,min(3.2vw,3.6vh),18px);padding:3px 8px;border-width:2px;border-radius:10px}
+.ig{font-size:clamp(10px,min(2.6vw,3vh),14px);padding:3px 6px;border-width:2px;border-radius:10px;line-height:1.2}
+.ig small{margin-bottom:1px}
+.gl{gap:8px}
+.gi img,.gi .em{width:clamp(20px,min(5.5vw,6.5vh),34px);height:clamp(20px,min(5.5vw,6.5vh),34px);font-size:clamp(16px,min(4.5vw,5.5vh),28px)}
 </style>
 </head>
 <body>
@@ -305,16 +312,27 @@ function onComment(user,text){
 // TikTok'tan gelen hediye adı (Türkçe/İngilizce) ya da numarası -> GIFTS listesindeki hediye
 const GIFT_ALIAS={'rose':'gül','tulip':'lale','bouquet':'buket','perfume':'parfüm','ice cream cone':'dondurma külahı','ıce cream cone':'dondurma külahı'};
 const GIFT_IDS={'5655':'gül','5269':'tiktok','15948':'lale','17473':'buket','5658':'parfüm','5827':'dondurma külahı'};
-function findGift(name,id){
+function findGiftKey(name,id){
   const k=String(name||'').toLocaleLowerCase('tr').trim();
-  return GIFTS[k]||GIFTS[GIFT_ALIAS[k]]||GIFTS[GIFT_IDS[String(id)]]||GIFTS[norm(k)]||null;
+  if(GIFTS[k]) return k;
+  if(GIFTS[GIFT_ALIAS[k]]) return GIFT_ALIAS[k];
+  if(GIFTS[GIFT_IDS[String(id)]]) return GIFT_IDS[String(id)];
+  if(GIFTS[norm(k)]) return norm(k);
+  return null;
+}
+function findGift(name,id){ const k=findGiftKey(name,id); return k?GIFTS[k]:null }
+function giftTitle(name,id){
+  const k=findGiftKey(name,id);
+  const n=k||String(name||'').trim();
+  if(!n||/^#?\d+$/.test(n)) return 'Hediye';          // adı gelmeyen hediyede sadece kod varsa kodu gösterme
+  return n.charAt(0).toLocaleUpperCase('tr')+n.slice(1);
 }
 function onGift(user,giftName,count=1,coins=1,id){
   const g=findGift(giftName,id);
   let side,n;
   if(g){side=g.side;n=g.pts*count}
   else{side=lastSide[user];n=coins*count*DEFAULT_GIFT_MULT;if(!side)return}
-  $('feed').textContent=`${user} ${giftName} attı → ${side==='k'?TEAM_K:TEAM_M} +${n} kare`;
+  $('feed').textContent=`${user} ${giftTitle(giftName,id)} attı → ${side==='k'?TEAM_K:TEAM_M} +${n} kare`;
   $('feed').style.color=side==='k'?'#ffb3bb':'#b6ffd0';
   add(side,n,user);
 }
