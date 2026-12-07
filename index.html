@@ -21,7 +21,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
 .fans h3{font-size:11px;opacity:.85;margin-bottom:3px;text-align:center}
 .fan{display:flex;justify-content:space-between;font-size:13px;padding:2px 0;border-bottom:1px solid #ffffff20;gap:6px}
 .fan span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#feed{top:100px;left:0;right:0;text-align:center;font-weight:800;font-size:15px}
+#feed{top:calc(72px + clamp(36px,min(18vw,20vh),130px));left:0;right:0;text-align:center;font-weight:800;font-size:15px}
 #info{bottom:0;left:0;right:0;padding:6px;background:#0b0b14;z-index:5;display:flex;flex-direction:column;gap:4px;font-weight:800}
 #ic{text-align:center;font-size:clamp(16px,min(5vw,5.6vh),26px);font-weight:900;background:#000;border:3px solid #fff;border-radius:12px;padding:7px 10px;text-shadow:none}
 #irow{display:flex;gap:6px}
@@ -45,7 +45,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
 #win .t{font-size:clamp(40px,13vw,100px);text-shadow:0 4px 14px #0008}
 #win .s{font-size:20px}
 #test{position:fixed;bottom:calc(var(--ih,170px) + 140px);left:4px;right:4px;display:none;gap:4px;flex-wrap:wrap;z-index:9}
-#test button{flex:1;padding:8px;font-size:12px;border:0;border-radius:8px}
+#test button{flex:1;pointer-events:auto;padding:8px;font-size:12px;border:0;border-radius:8px}
 #tg{position:fixed;bottom:2px;right:2px;width:26px;height:26px;opacity:.12;z-index:10;border:0;background:#fff}
 </style>
 </head>
@@ -138,11 +138,18 @@ function resize(){
   cv.width=innerWidth*devicePixelRatio;cv.height=PH*devicePixelRatio;cv.style.height=PH+'px';
   CS=cv.width/COLS;
 }
-let lastDim=innerWidth+'x'+innerHeight;
+let lastDim=innerWidth+'x'+innerHeight, lastLand=innerWidth>innerHeight;
 addEventListener('resize',()=>{
   const d=innerWidth+'x'+innerHeight; if(d===lastDim) return; lastDim=d;
-  // ekran döndürülünce kareler yeniden hesaplanır (tur sıfırlanır)
-  layout(); resize(); reset(); updateUI();
+  const land=innerWidth>innerHeight;
+  if(land!==lastLand){
+    // ekran döndürüldü: kareler yeniden hesaplanır (tur sıfırlanır)
+    lastLand=land; layout(); resize(); reset(); updateUI(); showLogos();
+  }else{
+    // tam ekran, adres çubuğu vb.: oyun sıfırlanmaz, sadece boyut uyar
+    const ih=$('info').offsetHeight; document.documentElement.style.setProperty('--ih',ih+'px');
+    PH=Math.max(100,innerHeight-ih); resize();
+  }
 });
 
 function neighbors(i){
@@ -242,6 +249,8 @@ function list(id,o){
 function draw(){
   const cw=CS,ch=CS;
   ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle=COL.k[0]; ctx.fillRect(0,0,cv.width/2,cv.height);
+  ctx.fillStyle=COL.m[0]; ctx.fillRect(cv.width/2,0,cv.width/2,cv.height);
   if(shake>.3){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85}else shake=0;
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
     const i=r*COLS+c,o=owner[i];
@@ -289,6 +298,7 @@ function fake(){
 const aud=new Audio(); aud.loop=true; aud.volume=0;
 const tracks={};                    // k, m, w -> müzik adresi
 let curTrack=null, pendKey=null, pendAt=0, lastSwitch=0, fadeT=null;
+let musicOn=true; try{ musicOn=localStorage.getItem('mk_music')!=='off' }catch(_){}
 function fadeTo(v,ms){return new Promise(res=>{clearInterval(fadeT);const from=aud.volume,t0=Date.now();fadeT=setInterval(()=>{const f=Math.min(1,(Date.now()-t0)/ms);aud.volume=Math.max(0,Math.min(1,from+(v-from)*f));if(f>=1){clearInterval(fadeT);res()}},40)})}
 async function switchTo(key){
   curTrack=key; lastSwitch=Date.now(); pendKey=null;
@@ -297,10 +307,11 @@ async function switchTo(key){
   aud.pause();
   if(!tracks[key]) return;
   aud.src=tracks[key];
+  if(!musicOn) return;            // kapalıyken sadece hazırla, çalma
   try{await aud.play()}catch(_){ /* tarayıcı sesi ilk dokunuştan sonra açar */ }
   fadeTo(MUSIC_VOLUME,700);
 }
-addEventListener('pointerdown',()=>{ if(curTrack&&tracks[curTrack]&&aud.paused) aud.play().then(()=>fadeTo(MUSIC_VOLUME,300)).catch(()=>{}) });
+addEventListener('pointerdown',()=>{ if(musicOn&&curTrack&&tracks[curTrack]&&aud.paused) aud.play().then(()=>fadeTo(MUSIC_VOLUME,300)).catch(()=>{}) });
 setInterval(()=>{
   if(over) return;
   const s=counts(), d=s.k-s.m;
@@ -328,6 +339,17 @@ async function musicInit(){
   }
   switchTo('w');
 }
+function muteLabel(){ return musicOn?'🔊 Müzik':'🔇 Müzik kapalı' }
+function toggleMute(btn){
+  musicOn=!musicOn;
+  try{ localStorage.setItem('mk_music',musicOn?'on':'off') }catch(_){}
+  if(btn) btn.textContent=muteLabel();
+  if(!musicOn){ fadeTo(0,300).then(()=>aud.pause()); return }
+  if(curTrack&&tracks[curTrack]){
+    if(aud.src!==tracks[curTrack]) aud.src=tracks[curTrack];
+    aud.play().then(()=>fadeTo(MUSIC_VOLUME,400)).catch(()=>{});
+  }
+}
 function toggleMusic(){const m=$('mpanel');m.style.display=m.style.display==='block'?'none':'block'}
 
 /* tur başlayınca ilk 3 saniye takım logoları kendi tarafında çıkar (k = Amedspor solda, m = Bursaspor sağda) */
@@ -354,28 +376,51 @@ function buildInfo(){
 }
 /* canlı bağlantı: sunucu TikTok yayınından yorum ve hediyeleri getirir */
 (function(){
+  const wrap=document.createElement('div');
+  wrap.style.cssText='position:fixed;top:calc(40px + clamp(36px,min(18vw,20vh),130px));left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;width:96vw;white-space:nowrap';
+  document.body.appendChild(wrap);
+  // tam ekran düğmesi (tam ekrandayken gizlenir)
+  const fs=document.createElement('button');
+  fs.type='button'; fs.textContent='⛶ Tam ekran';
+  fs.style.cssText='background:#f5c542;color:#111;border:0;border-radius:999px;padding:4px 10px;font:800 12px system-ui';
+  if(document.documentElement.requestFullscreen){
+    fs.onclick=()=>document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{});
+    document.addEventListener('fullscreenchange',()=>{fs.hidden=!!document.fullscreenElement});
+    wrap.appendChild(fs);
+  }
+  // müziği aç/kapa düğmesi
+  const mb=document.createElement('button');
+  mb.type='button'; mb.textContent=muteLabel();
+  mb.style.cssText='background:#fff;color:#111;border:0;border-radius:999px;padding:4px 10px;font:800 12px system-ui';
+  mb.onclick=()=>toggleMute(mb);
+  wrap.appendChild(mb);
   if(location.protocol!=='http:'&&location.protocol!=='https:') return;
+  // bağlantı göstergesi: yeşil = TikTok yayınına bağlı, sarı = bağlanıyor, kırmızı = bağlı değil
   const tag=document.createElement('div');
-  tag.style.cssText='position:fixed;top:70px;left:50%;transform:translateX(-50%);z-index:6;background:#000b;color:#fff;font:800 12px system-ui;padding:4px 10px;border-radius:999px;pointer-events:none;white-space:nowrap';
-  tag.textContent='SUNUCUYA BAĞLANIYOR';
-  document.body.appendChild(tag);
+  tag.style.cssText='background:#000b;color:#fff;font:800 12px system-ui;padding:4px 10px;border-radius:999px;pointer-events:none;display:flex;align-items:center';
+  function conn(color,text){
+    const dot=document.createElement('i');
+    dot.style.cssText='display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:'+color+';box-shadow:0 0 7px '+color;
+    tag.replaceChildren(dot,document.createTextNode(text));
+  }
+  conn('#ffd54a','BAĞLANIYOR');
+  wrap.insertBefore(tag,wrap.firstChild);
   let ws,wait=1000;
   function open(){
     try{ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host)}catch(_){setTimeout(open,5000);return}
-    ws.onopen=()=>{wait=1000;tag.textContent='SUNUCUYA BAĞLANDI'};
+    ws.onopen=()=>{wait=1000;conn('#ffd54a','TİKTOK BEKLENİYOR')};
     ws.onmessage=ev=>{
       let m;try{m=JSON.parse(ev.data)}catch(_){return}
       if(m.type==='status'){
         const names={connecting:"TİKTOK'A BAĞLANIYOR",live:'CANLI BAĞLI',offline:'YAYIN BEKLENİYOR'};
-        tag.textContent=(names[m.state]||m.state)+' · @'+m.user;
-        tag.hidden=m.state==='live';
+        conn(m.state==='live'?'#3dff7a':m.state==='offline'?'#ff4d4d':'#ffd54a',(names[m.state]||m.state)+' · @'+m.user);
       }else if(m.type==='gift'){
         onGift(m.user||'İzleyici',m.name||('#'+m.id),Math.max(1,Math.min(999,Math.trunc(+m.count)||1)),Math.max(1,+m.diamonds||1),m.id);
       }else if(m.type==='chat'){
         onComment(m.user||'İzleyici',String(m.text||''));
       }
     };
-    ws.onclose=()=>{tag.hidden=false;tag.textContent='SUNUCUYA ULAŞILAMIYOR, YENİDEN DENENİYOR';setTimeout(open,wait);wait=Math.min(wait*2,15000)};
+    ws.onclose=()=>{conn('#ff4d4d','BAĞLANTI YOK, YENİDEN DENİYOR');setTimeout(open,wait);wait=Math.min(wait*2,15000)};
     ws.onerror=()=>{try{ws.close()}catch(_){}};
   }
   open();
