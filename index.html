@@ -54,6 +54,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
 #timer{display:inline-block;background:#000a;border:2px solid #fff4;border-radius:999px;padding:2px 20px;font-size:30px;letter-spacing:2px;box-shadow:0 0 18px #0008;font-variant-numeric:tabular-nums}
 #timer.hot{color:#ff4d5e;border-color:#ff4d5e;animation:hot .8s infinite}
 @keyframes hot{50%{transform:scale(1.12);box-shadow:0 0 28px #ff2a42}}
+#rs{font-size:15px;font-weight:900;letter-spacing:1px;margin-top:1px}
 #round{margin-top:2px;font-weight:800;letter-spacing:3px;opacity:.85}
 .sc{text-shadow:0 4px 0 #0004,0 0 28px #fff6,0 6px 22px #000a;transition:transform .15s}
 .sc.pop{animation:pop .35s}
@@ -75,7 +76,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
 </head>
 <body>
 <canvas id="c"></canvas><div id="vig"></div>
-<div class="ui" id="top"><div id="timer">5:00</div><div id="round">TUR 1</div></div>
+<div class="ui" id="top"><div id="timer">5:00</div><div id="round"></div><div id="rs"></div></div>
 <div class="ui sc" id="sk">0</div><div class="ui sc" id="sm">0</div>
 <div class="ui lbl" id="lk">AMEDSPOR</div><div class="ui lbl" id="lm">BURSASPOR</div>
 <div class="ui" id="feed"></div>
@@ -94,7 +95,7 @@ canvas{position:fixed;top:0;left:0;width:100%}
   <button onclick="sfxUnlock();playSfx(sfxType,'k')" style="background:#f5c542;color:#111">Sesi dene</button>
   <button onclick="toggleMusic()">Kapat</button>
 </div>
-<div id="win"><div class="t" id="wt"></div><div class="s" id="ws"></div></div>
+<div id="win"><div class="t" id="wt"></div><div class="s" id="ws"></div><div class="s" id="wsc"></div></div>
 <button id="tg" onclick="toggleTest()"></button>
 <div id="test">
   <button style="background:#ff5a6b" onclick="onComment('Ali','amedspor')">A yorum</button>
@@ -232,20 +233,46 @@ function capture(side,user){
 /* patlama efekti: her alınan karede kıvılcım + halka + hafif sarsıntı */
 const parts=[], rings=[];
 let shake=0;
+const fires=[], smokes=[];
 function boom(i,side){
-  const x=(i%COLS+.5)*CS, y=((i/COLS|0)+.5)*CS;
-  const base=CS;
-  const cols=side==='k'?['#fff','#ffd54a','#ff8a3d','#ff2a42']:['#fff','#d9ffe6','#8dffb4','#1fae5a'];
-  if(parts.length<900){
-    for(let n=0;n<16;n++){
-      const a=Math.random()*Math.PI*2, v=(1.5+Math.random()*5)*devicePixelRatio;
-      parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,s:(2+Math.random()*4)*devicePixelRatio,c:cols[Math.random()*cols.length|0]});
+  const x=(i%COLS+.5)*CS, y=((i/COLS|0)+.5)*CS, dpr=devicePixelRatio;
+  const cols=side==='k'?['#fff','#ffe08a','#ffa43d','#ff4a2a']:['#fff','#eaffd0','#9dff7a','#2ee06a'];
+  const crowd=parts.length>500;                 // çok kare aynı anda alınırsa efekt hafifler, telefon kasmaz
+  if(fires.length<40) fires.push({x,y,r:CS*.4,max:CS*(crowd?2.2:3.6),life:1,k:side==='k'});
+  if(rings.length<40){
+    rings.push({x,y,r:CS*.3,max:CS*(crowd?2.6:4.4),life:1,c:cols[1]});
+    if(!crowd) rings.push({x,y,r:CS*.1,max:CS*2.6,life:1,c:'#fff'});
+  }
+  if(parts.length<1400){
+    const n=crowd?8:30;
+    for(let q=0;q<n;q++){
+      const a=Math.random()*Math.PI*2, v=(2+Math.random()*8)*dpr;
+      parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5*dpr,life:1,s:(2+Math.random()*(q%5===0?9:4))*dpr,c:cols[Math.random()*cols.length|0]});
     }
   }
-  if(rings.length<40) rings.push({x,y,r:base*.3,max:base*2.6,life:1,c:cols[1]});
-  shake=Math.min(shake+4*devicePixelRatio,14*devicePixelRatio);
+  if(!crowd&&smokes.length<60){
+    for(let q=0;q<3;q++){const a=Math.random()*Math.PI*2;smokes.push({x,y,vx:Math.cos(a)*dpr,vy:Math.sin(a)*dpr-.6*dpr,r:CS*.5,life:1})}
+  }
+  shake=Math.min(shake+6*dpr,20*dpr);
 }
 function drawFx(){
+  for(let k=smokes.length-1;k>=0;k--){
+    const m=smokes[k]; m.x+=m.vx; m.y+=m.vy; m.r+=CS*.05; m.life-=.025;
+    if(m.life<=0){smokes.splice(k,1);continue}
+    ctx.globalAlpha=m.life*.35; ctx.fillStyle='#222';
+    ctx.beginPath(); ctx.arc(m.x,m.y,m.r,0,7); ctx.fill();
+  }
+  ctx.globalCompositeOperation='lighter';
+  for(let k=fires.length-1;k>=0;k--){
+    const f=fires[k]; f.r+=(f.max-f.r)*.22; f.life-=.07;
+    if(f.life<=0){fires.splice(k,1);continue}
+    const g=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.r), a=f.life;
+    g.addColorStop(0,`rgba(255,255,255,${a})`);
+    g.addColorStop(.35,f.k?`rgba(255,170,50,${a*.8})`:`rgba(140,255,120,${a*.8})`);
+    g.addColorStop(1,f.k?'rgba(255,60,30,0)':'rgba(40,220,100,0)');
+    ctx.globalAlpha=1; ctx.fillStyle=g; ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,7); ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
   for(let k=rings.length-1;k>=0;k--){
     const g=rings[k]; g.r+=(g.max-g.r)*.18; g.life-=.06;
     if(g.life<=0){rings.splice(k,1);continue}
@@ -253,7 +280,7 @@ function drawFx(){
     ctx.beginPath(); ctx.arc(g.x,g.y,g.r,0,7); ctx.stroke();
   }
   for(let k=parts.length-1;k>=0;k--){
-    const p=parts[k]; p.x+=p.vx; p.y+=p.vy; p.vy+=.12*devicePixelRatio; p.vx*=.97; p.life-=.03;
+    const p=parts[k]; p.x+=p.vx; p.y+=p.vy; p.vy+=.15*devicePixelRatio; p.vx*=.97; p.life-=.026;
     if(p.life<=0){parts.splice(k,1);continue}
     ctx.globalAlpha=p.life; ctx.fillStyle=p.c;
     ctx.fillRect(p.x,p.y,p.s,p.s);
@@ -293,6 +320,12 @@ function onGift(user,giftName,count=1,coins=1,id){
 }
 
 function counts(){let k=0;for(let i=0;i<N;i++)if(owner[i]==='k')k++;return{k,m:N-k}}
+let winsK=0, winsM=0;                       // turları kazanma sayısı
+const SHORT_K='AMED', SHORT_M='BURSA';      // üstte görünen kısa takım adları
+function roundLabel(){
+  $('round').textContent=round+'. TUR';
+  $('rs').innerHTML=`<span style="color:#ff8a96">${SHORT_K} ${winsK}</span> &nbsp;·&nbsp; <span style="color:#7dffa8">${SHORT_M} ${winsM}</span>`;
+}
 function popEl(el){el.classList.remove('pop');void el.offsetWidth;el.classList.add('pop')}
 function updateUI(){
   const s=counts();
@@ -340,12 +373,15 @@ function endRound(){
       d.style.left=Math.random()*100+'vw'; d.style.background=cols[i%3];
       d.style.animationDuration=(2.5+Math.random()*3)+'s'; d.style.animationDelay=(Math.random()*1.2)+'s';
       document.body.appendChild(d); setTimeout(()=>d.remove(),8000); } }
+  if(w==='k') winsK++; else if(w==='m') winsM++;
+  roundLabel();
+  $('wsc').textContent=`TUR SKORU: ${TEAM_K} ${winsK} - ${winsM} ${TEAM_M}`;
   setTimeout(nextRound,8000);
 }
 function nextRound(){
   $('win').style.display='none';
   reset(); left=ROUND_SECONDS; round++; over=false;
-  $('round').textContent='TUR '+round; $('feed').textContent='';
+  roundLabel(); $('feed').textContent='';
   showTime(); updateUI(); showLogos(); switchTo('w');
 }
 
@@ -504,12 +540,18 @@ function buildInfo(){
   });
   if(location.protocol!=='http:'&&location.protocol!=='https:') return;
   // bağlantı göstergesi: yeşil = TikTok yayınına bağlı, sarı = bağlanıyor, kırmızı = bağlı değil
+  const cdot=document.createElement('i');
+  cdot.style.cssText='position:fixed;bottom:12px;left:72px;width:10px;height:10px;border-radius:50%;background:#ffd54a;opacity:.7;z-index:10;pointer-events:none';
+  document.body.appendChild(cdot);
   const tag=document.createElement('div');
   tag.style.cssText='background:#000b;color:#fff;font:800 12px system-ui;padding:4px 10px;border-radius:999px;pointer-events:none;display:none;align-items:center';
   function conn(color,text){
     const dot=document.createElement('i');
     dot.style.cssText='display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:'+color+';box-shadow:0 0 7px '+color;
     tag.replaceChildren(dot,document.createTextNode(text));
+    // yazı gizli: bağlantı durumu sadece sekme başlığında ve sol alttaki minik noktada görünür
+    cdot.style.background=color; cdot.style.boxShadow='0 0 6px '+color;
+    document.title=(color==='#3dff7a'?'🟢 ':color==='#ff4d4d'?'🔴 ':'🟡 ')+text;
   }
   conn('#ffd54a','BAĞLANIYOR');
   wrap.insertBefore(tag,wrap.firstChild);
@@ -535,7 +577,7 @@ function buildInfo(){
 })();
 
 buildInfo();
-layout(); resize(); reset(); updateUI(); showTime(); draw(); showLogos(); musicInit(); setInterval(tick,1000);
+layout(); resize(); reset(); updateUI(); roundLabel(); showTime(); draw(); showLogos(); musicInit(); setInterval(tick,1000);
 </script>
 </body>
 </html>
