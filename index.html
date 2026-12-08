@@ -125,9 +125,9 @@ const TEAM_K = 'AMEDSPOR', TEAM_M = 'BURSASPOR';   // takım isimleri (ekranda g
 const WORDS_K = ['amed','amedspor','amd','kirmizi'];
 const WORDS_M = ['bursa','bursaspor','timsah','yesil'];
 // Müzik: öndeki takımın müziği çalar. Çok sık değişmesin diye önde kalma süresi şartı var.
-const MUSIC_LEAD_MARGIN = 10;      // en az kaç kare farkla öndeyse "önde" sayılır
-const MUSIC_HOLD_SECONDS = 10;     // yeni önde olan takım bu kadar süre önde kalırsa müzik ona geçer
-const MUSIC_MIN_PLAY_SECONDS = 30; // bir müzik en az bu kadar çalar, sonra değişebilir
+const MUSIC_LEAD_MARGIN = 1;       // en az kaç kare farkla öndeyse "önde" sayılır
+const MUSIC_HOLD_SECONDS = 0;      // yeni önde olan takım bu kadar süre önde kalırsa müzik ona geçer
+const MUSIC_MIN_PLAY_SECONDS = 0;  // bir müzik en az bu kadar çalar, sonra değişebilir
 const MUSIC_VOLUME = 0.7;
 const COMMENT_SQUARES = 1;       // her yorum kaç kare ele geçirir
 // Hediye -> taraf ('k' Amedspor, 'm' Bursaspor) ve kaç kare. İsimleri kendi hediyelerinle değiştir.
@@ -162,38 +162,63 @@ const $=id=>document.getElementById(id);
 const norm=s=>s.toLocaleLowerCase('tr').replace(/ı/g,'i');
 const cv=$('c'), ctx=cv.getContext('2d');
 const COL={k:['#ff2a42','#e01c34'], m:['#1fae5a','#169a4a']};
+const TEAM_FILL={k:'#ff2a42', m:'#27e37a'};   // futbol sahasının üstüne yarı saydam boyanan takım renkleri
+const TEAM_ALPHA=0.66;                         // düşürürsen çim daha çok görünür
 
 function reset(){
   owner=new Array(N); flash=new Array(N).fill(0);
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++) owner[r*COLS+c]= c<COLS/2?'k':'m';
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++) owner[r*COLS+c]=null;   // tur 0-0 başlar: saha boş, takımlar kare alarak kaplar
   fans={k:{},m:{}};
 }
 function resize(){
   cv.width=innerWidth*devicePixelRatio;cv.height=PH*devicePixelRatio;cv.style.height=PH+'px';
   CS=cv.width/COLS;
+  buildPitch();
+}
+/* ekran boyu değişince (tam ekran, adres çubuğu gizlenmesi) kare satırlarını yeni yüksekliğe uydurur; oyun sıfırlanmaz */
+function fitRows(){
+  const need=Math.max(2,Math.ceil(PH*devicePixelRatio/(cv.width/COLS)));   // cv.width cihaz pikseli, PH css pikseli: ikisi aynı birime çevrilir
+  if(need===ROWS) return;
+  // alınan kareler yeni yüksekliğe orantılı yayılır: alt kısım boş kalmaz, çizim aynı görünür
+  const old=owner, oldRows=ROWS;
+  const no=new Array(need*COLS), nf=new Array(need*COLS).fill(0);
+  for(let r=0;r<need;r++){
+    const src=Math.min(oldRows-1,Math.floor(r*oldRows/need));
+    for(let c=0;c<COLS;c++) no[r*COLS+c]=old[src*COLS+c];
+  }
+  owner=no; flash=nf; ROWS=need; N=need*COLS; updateUI();
 }
 let lastDim=innerWidth+'x'+innerHeight, lastLand=innerWidth>innerHeight;
-addEventListener('resize',()=>{
-  const d=innerWidth+'x'+innerHeight; if(d===lastDim) return; lastDim=d;
+let seenDim=lastDim, seenAt=Date.now();
+/* ekran boyu değişince (tam ekran, adres çubuğu): geçiş bitip boyut oturana kadar bekler, sonra uygular.
+   tam ekrana geçerken tarayıcı ara boyutlar bildirir; yarım kalan ölçüye göre davranıp oyunu bozmaz/sıfırlamaz. */
+function applySize(){
+  const d=innerWidth+'x'+innerHeight, now=Date.now();
+  if(d!==seenDim){ seenDim=d; seenAt=now; return }       // boyut hâlâ değişiyor, bekle
+  if(d===lastDim || now-seenAt<350) return;               // değişmedi ya da henüz oturmadı
+  lastDim=d;
   const land=innerWidth>innerHeight;
   if(land!==lastLand){
-    // ekran döndürüldü: kareler yeniden hesaplanır (tur sıfırlanır)
+    // ekran gerçekten döndürüldü: kareler yeniden hesaplanır (tur sıfırlanır)
     lastLand=land; layout(); resize(); reset(); updateUI(); showLogos();
   }else{
-    // tam ekran, adres çubuğu vb.: oyun sıfırlanmaz, sadece boyut uyar
+    // tam ekran, adres çubuğu vb.: oyun sıfırlanmaz, kare satırları yeni boya uyar
     const ih=$('info').offsetHeight; document.documentElement.style.setProperty('--ih',ih+'px');
-    PH=Math.max(100,innerHeight-ih); resize();
+    PH=Math.max(100,innerHeight-ih); resize(); fitRows();
   }
-});
+}
+addEventListener('resize',()=>{ seenDim=''; });          // olay gelince bekleme sayacı yenilenir
+document.addEventListener('fullscreenchange',()=>{ seenDim=''; });
+setInterval(applySize,150);
 
 /* kare alınca kısa ses (dosya gerekmez, tarayıcıda üretilir) */
-const SFX_VOLUME=0.25;
+const SFX_VOLUME=0.5;
 let actx=null, lastSfx=0;
 function sfxUnlock(){ try{ if(!actx) actx=new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(_){} }
 addEventListener('pointerdown',sfxUnlock); addEventListener('keydown',sfxUnlock);
-let sfxOn=true, sfxType='pop';
+let sfxOn=true, sfxType='boom';
 try{ sfxOn=localStorage.getItem('mk_sfx')!=='off'; sfxType=localStorage.getItem('mk_sfxtype')||'pop' }catch(_){}
-const SFX_LIST={pop:'Pop',coin:'Madeni para',bell:'Zil',bubble:'Baloncuk',drum:'Davul',laser:'Lazer',click:'Tık'};
+const SFX_LIST={boom:'Patlama',pop:'Pop',coin:'Madeni para',bell:'Zil',bubble:'Baloncuk',drum:'Davul',laser:'Lazer',click:'Tık'};
 function tone(type,f1,f2,dur,vol,delay){
   const t=actx.currentTime+(delay||0), o=actx.createOscillator(), g=actx.createGain();
   o.type=type; o.frequency.setValueAtTime(f1,t); if(f2!==f1) o.frequency.exponentialRampToValueAtTime(f2,t+dur*.8);
@@ -203,6 +228,13 @@ function tone(type,f1,f2,dur,vol,delay){
 function playSfx(type,side){
   const v=SFX_VOLUME, r=1+Math.random()*.2, k=side==='k';
   switch(type){
+    case 'boom': {
+      tone('sine',(k?130:160),38,.28,v*2.2);
+      const n=actx.createBufferSource(), f=actx.createBiquadFilter(), g=actx.createGain(), t=actx.currentTime;
+      n.buffer=noiseBuf(); f.type='lowpass'; f.frequency.setValueAtTime(2400,t); f.frequency.exponentialRampToValueAtTime(120,t+.3);
+      g.gain.setValueAtTime(v*1.5,t); g.gain.exponentialRampToValueAtTime(.001,t+.3);
+      n.connect(f); f.connect(g); g.connect(actx.destination); n.start(t); n.stop(t+.32);
+    } break;
     case 'coin':   tone('square',k?880:988,k?880:988,.07,v*.6); tone('square',k?1320:1480,k?1320:1480,.18,v*.6,.07); break;
     case 'bell':   { const f=(k?660:880)*r; tone('sine',f,f,.45,v); tone('sine',f*2.76,f*2.76,.25,v*.4); } break;
     case 'bubble': { const f=(k?300:420)*r; tone('sine',f,f*2.4,.12,v*1.2); } break;
@@ -217,17 +249,72 @@ function sfx(side){
   const now=performance.now(); if(now-lastSfx<45) return; lastSfx=now;   // çok kare aynı anda gelirse hızlı seri
   playSfx(sfxType,side);
 }
+/* ===== hazır müzik: sen müzik yüklemediysen oyun kendi tempolu müziğini çalar (yüklediğin müzik varsa o çalar) ===== */
+const GEN_VOLUME=0.28;
+let gm={on:false,timer:null,step:0,next:0,out:null,noise:null};
+function noiseBuf(){
+  if(gm.noise) return gm.noise;
+  const b=actx.createBuffer(1,actx.sampleRate,actx.sampleRate), d=b.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  return gm.noise=b;
+}
+function gOut(){ if(!gm.out){ gm.out=actx.createGain(); gm.out.gain.value=GEN_VOLUME; gm.out.connect(actx.destination) } return gm.out }
+function gTone(type,f,t,dur,vol){
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g); g.connect(gOut()); o.start(t); o.stop(t+dur+.02);
+}
+function gNoise(t,dur,vol,hp){
+  const n=actx.createBufferSource(), f=actx.createBiquadFilter(), g=actx.createGain();
+  n.buffer=noiseBuf(); f.type='highpass'; f.frequency.value=hp;
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  n.connect(f); f.connect(g); g.connect(gOut()); n.start(t); n.stop(t+dur+.02);
+}
+const G_BASS=[55,43.65,65.41,49], G_ARP=[[220,261.6,329.6,440],[174.6,220,261.6,349.2],[261.6,329.6,392,523.3],[196,246.9,293.7,392]];
+function genStep(i,t){
+  const bar=(i>>4)&3, st=i&15;
+  if(st%4===0){ const o=actx.createOscillator(), g=actx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(160,t); o.frequency.exponentialRampToValueAtTime(42,t+.12);
+    g.gain.setValueAtTime(1,t); g.gain.exponentialRampToValueAtTime(.001,t+.22);
+    o.connect(g); g.connect(gOut()); o.start(t); o.stop(t+.25); }
+  if(st===4||st===12) gNoise(t,.14,.5,1500);          // klap
+  if(st%4===2) gNoise(t,.05,.25,7000);                // hi-hat
+  if(st%4===0||st===10||st===14) gTone('square',G_BASS[bar],t,.2,.22);
+  if(st%2===0) gTone('sawtooth',G_ARP[bar][(st>>1)&3]*(st>7?2:1),t,.13,.07);
+}
+function genSched(){
+  if(!actx||actx.state!=='running') return;
+  const bpm=(left<=30&&!over)?142:124, sd=60/bpm/4;
+  if(gm.next<actx.currentTime) gm.next=actx.currentTime+.05;
+  while(gm.next<actx.currentTime+.3){ genStep(gm.step,gm.next); gm.next+=sd; gm.step++ }
+}
+function genStart(){ if(gm.on||!actx) return; gm.on=true; gm.next=actx.currentTime+.05; gm.step=0; gm.timer=setInterval(genSched,100) }
+function genStop(){ gm.on=false; clearInterval(gm.timer) }
+function genFanfare(){
+  if(!actx||actx.state!=='running'||!musicOn) return;
+  const t=actx.currentTime+.05;
+  [523,659,784,1047,784,1047,1319].forEach((f,i)=>{ gTone('square',f,t+i*.13,.25,.3); gTone('triangle',f/2,t+i*.13,.3,.3) });
+  gNoise(t+.9,.5,.5,3000);
+}
+// hazır (oyunun kendi ürettiği) müzik kaldırıldı: sadece sen yüklediğin müzikler çalar
 function neighbors(i){
   const r=(i/COLS)|0,c=i%COLS,a=[];
   if(r>0)a.push(i-COLS); if(r<ROWS-1)a.push(i+COLS);
   if(c>0)a.push(i-1); if(c<COLS-1)a.push(i+1);
   return a;
 }
-// rakibin, bize komşu karelerinden birini al (yoksa rakibin herhangi biri)
+// önce boş sahayı kaplar: kendi kale çizgisinden ve kendi karelerinin komşusundan yayılır; saha dolunca rakibin karelerini alır
 function capture(side,user){
-  const opp=side==='k'?'m':'k';
+  const opp=side==='k'?'m':'k', goalCol=side==='k'?0:COLS-1;
+  const mine=j=>owner[j]===side;
   let cand=[];
-  for(let i=0;i<N;i++) if(owner[i]===opp && neighbors(i).some(j=>owner[j]===side)) cand.push(i);
+  for(let i=0;i<N;i++){
+    if(owner[i]) continue;
+    if(i%COLS===goalCol || neighbors(i).some(mine)) cand.push(i);
+  }
+  if(!cand.length) for(let i=0;i<N;i++) if(!owner[i]) cand.push(i);
+  if(!cand.length) for(let i=0;i<N;i++) if(owner[i]===opp && neighbors(i).some(mine)) cand.push(i);
   if(!cand.length) for(let i=0;i<N;i++) if(owner[i]===opp) cand.push(i);
   if(!cand.length) return false;
   const i=cand[Math.random()*cand.length|0];
@@ -337,7 +424,7 @@ function onGift(user,giftName,count=1,coins=1,id){
   add(side,n,user);
 }
 
-function counts(){let k=0;for(let i=0;i<N;i++)if(owner[i]==='k')k++;return{k,m:N-k}}
+function counts(){let k=0,m=0;for(let i=0;i<N;i++){const o=owner[i];if(o==='k')k++;else if(o==='m')m++}return{k,m}}
 let winsK=0, winsM=0;                       // turları kazanma sayısı
 const SHORT_K='AMED', SHORT_M='BURSA';      // üstte görünen kısa takım adları
 function roundLabel(){
@@ -358,18 +445,60 @@ function list(id,o){
 }
 
 /* çizim: kareler görünmez, renkler birleşik görünür */
+/* ===== futbol sahası: çim + çizgiler (bir kez çizilir, boyut değişince yenilenir) ===== */
+let pitchG=null, pitchL=null;
+function buildPitch(){
+  const W=cv.width, H=cv.height, d=devicePixelRatio;
+  const g=document.createElement('canvas'); g.width=W; g.height=H; const a=g.getContext('2d');
+  const n=12;
+  for(let i=0;i<n;i++){ a.fillStyle=i%2?'#1b5127':'#216030'; const x0=Math.round(i*W/n), x1=Math.round((i+1)*W/n); a.fillRect(x0,0,x1-x0,H) }
+  const l=document.createElement('canvas'); l.width=W; l.height=H; const b=l.getContext('2d');
+  const m=Math.max(10*d,Math.min(W,H)*.035), x0=m, y0=m, x1=W-m, y1=H-m, pw=x1-x0, ph=y1-y0, cy=H/2;
+  b.strokeStyle='rgba(255,255,255,.9)'; b.fillStyle='rgba(255,255,255,.9)'; b.lineWidth=Math.max(3*d,Math.min(W,H)*.006); b.lineJoin='round';
+  b.strokeRect(x0,y0,pw,ph);
+  b.beginPath(); b.moveTo(W/2,y0); b.lineTo(W/2,y1); b.stroke();
+  const R=Math.min(ph*.14,pw*.12);
+  b.beginPath(); b.arc(W/2,cy,R,0,7); b.stroke();
+  b.beginPath(); b.arc(W/2,cy,b.lineWidth*1.6,0,7); b.fill();
+  const bw=pw*.157, bh=ph*.593, gw=pw*.052, gh=ph*.269, sp=pw*.105, goalH=ph*.108, gd=m*.7, ra=Math.min(ph*.1344,pw*.12);
+  for(const side of [0,1]){
+    const sx=side?-1:1, bx=side?x1:x0;                 // yön: sol kale için +, sağ kale için -
+    b.strokeRect(side?bx-bw:bx,cy-bh/2,bw,bh);         // ceza sahası
+    b.strokeRect(side?bx-gw:bx,cy-gh/2,gw,gh);         // altı pas
+    b.strokeRect(side?bx:bx-gd,cy-goalH/2,gd,goalH);   // kale
+    b.beginPath(); b.arc(bx+sx*sp,cy,b.lineWidth*1.3,0,7); b.fill();   // penaltı noktası
+    if(ra>bw-sp){                                       // ceza yayı
+      const ang=Math.acos((bw-sp)/ra);
+      b.beginPath();
+      if(side) b.arc(bx+sx*sp,cy,ra,Math.PI-ang,Math.PI+ang); else b.arc(bx+sx*sp,cy,ra,-ang,ang);
+      b.stroke();
+    }
+  }
+  const cr=m*.9;                                        // köşe yayları
+  b.beginPath(); b.arc(x0,y0,cr,0,Math.PI/2); b.stroke();
+  b.beginPath(); b.arc(x1,y0,cr,Math.PI/2,Math.PI); b.stroke();
+  b.beginPath(); b.arc(x0,y1,cr,-Math.PI/2,0); b.stroke();
+  b.beginPath(); b.arc(x1,y1,cr,Math.PI,Math.PI*1.5); b.stroke();
+  pitchG=g; pitchL=l;
+}
+
 function draw(){
   const cw=CS,ch=CS;
-  ctx.setTransform(1,0,0,1,0,0);
-  ctx.fillStyle=COL.k[0]; ctx.fillRect(0,0,cv.width/2,cv.height);
-  ctx.fillStyle=COL.m[0]; ctx.fillRect(cv.width/2,0,cv.width/2,cv.height);
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha=1;
   if(shake>.3){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.85}else shake=0;
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
-    const i=r*COLS+c,o=owner[i];
-    ctx.fillStyle=COL[o][(r+c)%2];
-    ctx.fillRect(c*cw-.5,r*ch-.5,cw+1,ch+1);
-    if(flash[i]>0){ctx.fillStyle=`rgba(255,255,255,${flash[i]*.7})`;ctx.fillRect(c*cw-.5,r*ch-.5,cw+1,ch+1);flash[i]=Math.max(0,flash[i]-.05)}
+  ctx.fillStyle='#1b5127'; ctx.fillRect(-40,-40,cv.width+80,cv.height+80);
+  if(pitchG) ctx.drawImage(pitchG,0,0);
+  for(let r=0;r<ROWS;r++){
+    const y0=Math.round(r*ch), y1=Math.round((r+1)*ch);
+    for(let c=0;c<COLS;c++){
+      const i=r*COLS+c, x0=Math.round(c*cw), x1=Math.round((c+1)*cw);
+      const o=owner[i];
+      if(o){ ctx.globalAlpha=TEAM_ALPHA; ctx.fillStyle=TEAM_FILL[o]; ctx.fillRect(x0,y0,x1-x0,y1-y0); }   // boş kare: çim görünür
+      if(flash[i]>0){ctx.globalAlpha=1;ctx.fillStyle=`rgba(255,255,255,${flash[i]*.7})`;ctx.fillRect(x0,y0,x1-x0,y1-y0);flash[i]=Math.max(0,flash[i]-.05)}
+    }
   }
+  ctx.globalAlpha=1;
+  if(pitchL) ctx.drawImage(pitchL,0,0);                  // saha çizgileri takım renklerinin üstünde görünür
   drawFx();
   requestAnimationFrame(draw);
 }
@@ -421,42 +550,52 @@ const tracks={};                    // k, m, w -> müzik adresi
 let curTrack=null, pendKey=null, pendAt=0, lastSwitch=0, fadeT=null;
 let musicOn=true; try{ musicOn=localStorage.getItem('mk_music')!=='off' }catch(_){}
 function fadeTo(v,ms){return new Promise(res=>{clearInterval(fadeT);const from=aud.volume,t0=Date.now();fadeT=setInterval(()=>{const f=Math.min(1,(Date.now()-t0)/ms);aud.volume=Math.max(0,Math.min(1,from+(v-from)*f));if(f>=1){clearInterval(fadeT);res()}},40)})}
+const MUSIC_RESUME = true;          // true: her müzik en son kaldığı yerden devam eder, false: her geçişte baştan başlar
+const trackPos={};                  // her müziğin en son kaldığı saniye
+let loadedKey=null;
 async function switchTo(key){
   curTrack=key; lastSwitch=Date.now(); pendKey=null;
-  await fadeTo(0,500);
+  await fadeTo(0,400);            // hızlı geçiş
   if(curTrack!==key) return;
+  if(loadedKey&&!isNaN(aud.currentTime)) trackPos[loadedKey]=aud.currentTime;   // kaldığı yeri hatırla
   aud.pause();
-  if(!tracks[key]) return;
-  aud.src=tracks[key];
+  if(!tracks[key]) { loadedKey=null; return; }
+  aud.src=tracks[key]; loadedKey=key;
+  const t=MUSIC_RESUME?(trackPos[key]||0):0;
+  if(t>0){
+    await new Promise(r=>{ aud.addEventListener('loadedmetadata',r,{once:true}); setTimeout(r,1000) });
+    if(curTrack!==key) return;
+    try{ aud.currentTime=t }catch(_){}
+  }
   if(!musicOn) return;            // kapalıyken sadece hazırla, çalma
   try{await aud.play()}catch(_){ /* tarayıcı sesi ilk dokunuştan sonra açar */ }
-  fadeTo(MUSIC_VOLUME,700);
+  fadeTo(MUSIC_VOLUME,150);       // müzik başında sözler kaçmasın diye çok kısa açılır
 }
 addEventListener('pointerdown',()=>{ if(musicOn&&curTrack&&tracks[curTrack]&&aud.paused) aud.play().then(()=>fadeTo(MUSIC_VOLUME,300)).catch(()=>{}) });
 setInterval(()=>{
-  return; // tur içinde öndeki takıma göre müzik değişmez; müzik sadece tur sonunda kazanana çalar
   if(over) return;
   const s=counts(), d=s.k-s.m;
   const lead=d>=MUSIC_LEAD_MARGIN?'k':d<=-MUSIC_LEAD_MARGIN?'m':null;
   if(!lead||lead===curTrack){pendKey=null;return}
   const now=Date.now();
-  if(pendKey!==lead){pendKey=lead;pendAt=now;return}
+  if(pendKey!==lead){pendKey=lead;pendAt=now; if(MUSIC_HOLD_SECONDS>0) return}
   const minPlay=(curTrack==='w'||curTrack===null)?0:MUSIC_MIN_PLAY_SECONDS*1000;
   if(now-pendAt>=MUSIC_HOLD_SECONDS*1000 && now-lastSwitch>=minPlay) switchTo(lead);
-},500);
+},250);
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('mavi-kirmizi',1);r.onupgradeneeded=()=>r.result.createObjectStore('music');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function idbPut(k,v){try{const db=await idb();db.transaction('music','readwrite').objectStore('music').put(v,k)}catch(_){}}
 async function idbGet(k){try{const db=await idb();return await new Promise(res=>{const q=db.transaction('music').objectStore('music').get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}catch(_){return null}}
 function setTrack(k,blob,name){
   if(tracks[k]) URL.revokeObjectURL(tracks[k]);
-  tracks[k]=URL.createObjectURL(blob);
+  tracks[k]=URL.createObjectURL(blob); trackPos[k]=0;   // yeni dosya baştan başlar
+  if(loadedKey===k) loadedKey=null;
   $('ms'+k).textContent=name||'yüklendi';
   if(curTrack===k) switchTo(k);
 }
 async function idbDel(k){try{const db=await idb();db.transaction('music','readwrite').objectStore('music').delete(k)}catch(_){}}
 function delTrack(k){
   if(tracks[k]){ URL.revokeObjectURL(tracks[k]); delete tracks[k]; }
-  idbDel(k); $('ms'+k).textContent='yok';
+  idbDel(k); trackPos[k]=0; if(loadedKey===k) loadedKey=null; $('ms'+k).textContent='yok';
   const inp=$('mfile_'+k); if(inp) inp.value='';
   if(curTrack===k){ fadeTo(0,300).then(()=>{ aud.pause(); aud.removeAttribute('src') }) }
 }
