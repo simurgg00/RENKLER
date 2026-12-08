@@ -79,6 +79,14 @@ canvas{position:fixed;top:0;left:0;width:100%}
 .ig small{margin-bottom:1px}
 .gl{gap:8px}
 .gi img,.gi .em{width:clamp(20px,min(5.5vw,6.5vh),34px);height:clamp(20px,min(5.5vw,6.5vh),34px);font-size:clamp(16px,min(4.5vw,5.5vh),28px)}
+/* ===== YAYIN GÜVENLİ KENAR: canlı yayında ekranın yan kenarları kırpılabildiği için yazılar içeri alınır ===== */
+:root{--sx:8vw}
+#sk{left:var(--sx)}#sm{right:var(--sx)}
+#lk{left:var(--sx)}#lm{right:var(--sx)}
+.fans{width:calc(50vw - var(--sx) - 4px)}
+#fk{left:var(--sx)}#fm{right:var(--sx)}
+#info{padding-left:var(--sx);padding-right:var(--sx)}
+#test{left:var(--sx);right:var(--sx)}
 </style>
 </head>
 <body>
@@ -447,20 +455,22 @@ function list(id,o){
 /* çizim: kareler görünmez, renkler birleşik görünür */
 /* ===== futbol sahası: çim + çizgiler (bir kez çizilir, boyut değişince yenilenir) ===== */
 let pitchG=null, pitchL=null;
+const SAFE_X=0.08;   // yayında yanlardan kırpılan pay (genişliğin %8'i): çizgiler ve yazılar bunun içine alınır
 function buildPitch(){
+  document.documentElement.style.setProperty('--sx',(SAFE_X*100)+'vw');
   const W=cv.width, H=cv.height, d=devicePixelRatio;
   const g=document.createElement('canvas'); g.width=W; g.height=H; const a=g.getContext('2d');
   const n=12;
   for(let i=0;i<n;i++){ a.fillStyle=i%2?'#1b5127':'#216030'; const x0=Math.round(i*W/n), x1=Math.round((i+1)*W/n); a.fillRect(x0,0,x1-x0,H) }
   const l=document.createElement('canvas'); l.width=W; l.height=H; const b=l.getContext('2d');
-  const m=Math.max(10*d,Math.min(W,H)*.035), x0=m, y0=m, x1=W-m, y1=H-m, pw=x1-x0, ph=y1-y0, cy=H/2;
+  const m=Math.max(10*d,Math.min(W,H)*.035), mx=Math.max(m,W*SAFE_X), x0=mx, y0=m, x1=W-mx, y1=H-m, pw=x1-x0, ph=y1-y0, cy=H/2;
   b.strokeStyle='rgba(255,255,255,.9)'; b.fillStyle='rgba(255,255,255,.9)'; b.lineWidth=Math.max(3*d,Math.min(W,H)*.006); b.lineJoin='round';
   b.strokeRect(x0,y0,pw,ph);
   b.beginPath(); b.moveTo(W/2,y0); b.lineTo(W/2,y1); b.stroke();
   const R=Math.min(ph*.14,pw*.12);
   b.beginPath(); b.arc(W/2,cy,R,0,7); b.stroke();
   b.beginPath(); b.arc(W/2,cy,b.lineWidth*1.6,0,7); b.fill();
-  const bw=pw*.157, bh=ph*.593, gw=pw*.052, gh=ph*.269, sp=pw*.105, goalH=ph*.108, gd=m*.7, ra=Math.min(ph*.1344,pw*.12);
+  const bw=pw*.157, bh=ph*.593, gw=pw*.052, gh=ph*.269, sp=pw*.105, goalH=ph*.108, gd=Math.min(mx*.6,pw*.03), ra=Math.min(ph*.1344,pw*.12);
   for(const side of [0,1]){
     const sx=side?-1:1, bx=side?x1:x0;                 // yön: sol kale için +, sağ kale için -
     b.strokeRect(side?bx-bw:bx,cy-bh/2,bw,bh);         // ceza sahası
